@@ -1,17 +1,9 @@
 name: Generate Daily Post
 
 on:
-  schedule:
-    # 12:07 UTC = 7:07am ET (EST). Offset from the top of the hour since
-    # GitHub recommends avoiding :00 to reduce queuing delay.
-    - cron: "7 12 * * 1-5"
-    # Backup run at 14:07 UTC (9:07am ET) in case the 12:07 trigger doesn't
-    # fire. generate_post.py skips if a post for today already exists.
-    - cron: "7 14 * * 1-5"
   workflow_dispatch: {}
-  # External backstop: an outside cron service (cron-job.org) calls GitHub's
-  # repository_dispatch API daily, bypassing GitHub's own scheduler entirely
-  # in case both cron triggers above fail to fire.
+  # cron-job.org fires this daily at 12:07 UTC (7:07am ET) on weekdays,
+  # bypassing GitHub's unreliable built-in scheduler entirely.
   repository_dispatch:
     types: [daily-post-trigger]
 
