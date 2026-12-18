@@ -286,6 +286,37 @@ def has_valid_sources_section(body_markdown):
     return bool(re.search(r"\[[^\]]+\]\(https?://[^)]+\)", match.group(1)))
 
 
+def collect_search_sources(data, limit=5):
+    """Real (title, url) pairs from the API response: cited pages first,
+    then raw web search results. Wikipedia is never used."""
+    cited, results = [], []
+    for block in data.get("content", []):
+        if block.get("type") == "text":
+            for c in block.get("citations") or []:
+                if c.get("url"):
+                    cited.append((c.get("title") or c["url"], c["url"]))
+        elif block.get("type") == "web_search_tool_result":
+            content = block.get("content")
+            if isinstance(content, list):
+                for r in content:
+                    if r.get("url"):
+                        results.append((r.get("title") or r["url"], r["url"]))
+    seen, out = set(), []
+    for title, url in cited + results:
+        if url in seen or "wikipedia.org" in url:
+            continue
+        seen.add(url)
+        out.append((title, url))
+    return out[:limit]
+
+
+def append_sources_section(body_markdown, sources):
+    """Replace any broken Sources section with one built from real search results."""
+    body = re.sub(r"\n*##\s*Sources\b.*", "", body_markdown, flags=re.IGNORECASE | re.DOTALL).rstrip()
+    lines = "\n".join(f"- [{t.replace(']', ')').replace('[', '(')}]({u})" for t, u in sources)
+    return f"{body}\n\n## Sources\n{lines}\n"
+
+
 def call_claude(prompt, use_web_search=True):
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
@@ -333,8 +364,15 @@ def call_claude(prompt, use_web_search=True):
     # Strip accidental code fences if the model adds them anyway.
     full_text = re.sub(r"^```json\s*|\s*```$", "", full_text.strip())
 
+    search_sources = collect_search_sources(data)
+
+    def attach(obj):
+        if isinstance(obj, dict):
+            obj["_search_sources"] = search_sources
+        return obj
+
     try:
-        return json.loads(full_text)
+        return attach(json.loads(full_text))
     except json.JSONDecodeError:
         pass
 
@@ -367,7 +405,7 @@ def call_claude(prompt, use_web_search=True):
                     if depth == 0:
                         candidate = full_text[start:i + 1]
                         try:
-                            return json.loads(candidate)
+                            return attach(json.loads(candidate))
                         except json.JSONDecodeError:
                             break
 
@@ -796,6 +834,11 @@ def run_research():
             current_prompt = prompt + json_correction
             json_retried = True
             continue
+
+        if not has_valid_sources_section(candidate["body_markdown"]) and candidate.get("_search_sources"):
+            print("Draft Sources section missing — rebuilding it from the real web search results.")
+            candidate["body_markdown"] = append_sources_section(
+                candidate["body_markdown"], candidate["_search_sources"])
 
         if not has_valid_sources_section(candidate["body_markdown"]):
             if sources_retried:
