@@ -1,6 +1,6 @@
 ---
 title: "SpaceX's Cleared Tool Is a Flight Planning Data Problem Dressed Up as a Space Industry Story"
-date: 2026-12-18
+date: 2026-12-17
 tags: ["flight planning", "airspace management", "aviation data", "flight ops"]
 summary: "SpaceX's new Cleared platform gives airlines real-time launch window and hazard area data up to 10 days in advance — and the flight planning implications are bigger than the press coverage suggests."
 draft: false
